@@ -1,0 +1,19 @@
+{"id": "rds-1", "question": "RDS CPU at 98%, queries slow", "expect_docs": ["runbook_rds_high_cpu"]}
+{"id": "rds-2", "question": "Postgres database connections spiking and latency up", "expect_docs": ["runbook_rds_high_cpu"]}
+{"id": "rds-vague", "question": "db is cooked", "expect_docs": ["runbook_rds_high_cpu", "runbook_disk_full"]}
+{"id": "k8s-1", "question": "Pods restarting after deploy", "expect_docs": ["runbook_k8s_crashloopbackoff"]}
+{"id": "k8s-2", "question": "Container keeps getting OOMKilled", "expect_docs": ["runbook_k8s_crashloopbackoff"]}
+{"id": "redis-1", "question": "Redis evicting keys and cache hit rate dropping", "expect_docs": ["runbook_redis_memory_eviction"]}
+{"id": "redis-2", "question": "OOM command not allowed when used memory > maxmemory", "expect_docs": ["runbook_redis_memory_eviction"]}
+{"id": "alb-1", "question": "Users getting 502 Bad Gateway from the load balancer", "expect_docs": ["runbook_alb_5xx_errors"]}
+{"id": "alb-2", "question": "ALB returning 503, no healthy targets", "expect_docs": ["runbook_alb_5xx_errors"]}
+{"id": "disk-1", "question": "No space left on device on the app server", "expect_docs": ["runbook_disk_full"]}
+{"id": "iam-1", "question": "AccessDenied when the service reads from S3", "expect_docs": ["runbook_iam_access_denied"]}
+{"id": "dns-1", "question": "Services failing with getaddrinfo ENOTFOUND for internal hostnames", "expect_docs": ["postmortem_dns_outage"]}
+{"id": "tls-1", "question": "Clients see certificate has expired on our API", "expect_docs": ["postmortem_expired_tls_cert"]}
+{"id": "sop-1", "question": "How do I roll back a bad production deploy?", "expect_docs": ["sop_rollback"]}
+{"id": "sop-2", "question": "We have a Sev1, who do I notify and how often do I post updates?", "expect_docs": ["sop_sev1_escalation"]}
+{"id": "web-1", "question": "Azure Front Door 502 errors", "expect_web": true}
+{"id": "web-2", "question": "Cloud Spanner transaction aborted errors increasing", "expect_web": true}
+{"id": "follow-1", "history": ["RDS CPU at 98%, queries slow"], "question": "who should I page?", "expect_docs": ["runbook_rds_high_cpu"]}
+{"id": "follow-2", "history": ["Pods restarting after deploy"], "question": "what if rolling back doesn't help?", "expect_docs": ["runbook_k8s_crashloopbackoff", "sop_rollback"]}

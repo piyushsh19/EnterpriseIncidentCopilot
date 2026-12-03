@@ -287,6 +287,38 @@ restart, and all tests pass.
 
 ---
 
+## Measuring quality
+
+`scripts/evaluate.py` runs 19 labelled questions (`data/eval/questions.jsonl`) through the
+real graph and reports how often the right runbook is cited (or the web is used when the
+runbooks don't cover it), how often it answers instead of falling back, how often the first
+draft passes both answer checks, and latency. It uses in-memory chat memory, so your
+incidents are untouched. A JSON report goes to `data/eval/results/`.
+
+```bash
+python scripts/evaluate.py                    # make eval
+python scripts/evaluate.py --only rds-1 web-1
+python scripts/evaluate.py --min-hit-rate 0.9 # exit 1 below 90%, handy before merging prompt changes
+```
+
+Baseline (2026-12-03, Ollama `qwen2.5:7b` + `nomic-embed-text`, 10 sample docs):
+
+| Metric | Result |
+|---|---|
+| Right source (or web when expected) | 19/19 (100%) |
+| Answered, not the safe fallback | 18/19 (95%) |
+| First draft accepted | 15/19 (79%) |
+| Latency | median 7.4 s, max 14.8 s (web questions are slowest) |
+
+Run it after changing a prompt, model or `RETRIEVAL_K` and compare with this table.
+Add a line to `questions.jsonl` for every new runbook you add.
+
+## CI
+
+`.github/workflows/ci.yml` runs on every push to `main` and every pull request: the offline
+test suite (fake models, no secrets) and a Docker build. The live evaluation and e2e tests
+stay local because they need Ollama and your Pinecone and Tavily keys.
+
 ## Environment variables
 
 | Variable | Default | Meaning |
@@ -318,6 +350,7 @@ make test        # pytest
 make docker-up   # build + run container
 make docker-seed # load sample runbooks inside the container
 make e2e         # end-to-end tests against the container
+make eval        # quality evaluation on 19 labelled questions
 ```
 
 ## Troubleshooting

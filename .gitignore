@@ -7,3 +7,4 @@ data/sqlite/*.db
 data/sqlite/*.db-shm
 data/sqlite/*.db-wal
 .DS_Store
+data/eval/results/
