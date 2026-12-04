@@ -1,4 +1,6 @@
 """Phase 5: API behaviour with the graph and ingestion mocked (scenarios S13-S20)."""
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 from langchain_core.documents import Document
@@ -135,3 +137,51 @@ def test_delete_document(client, monkeypatch):
     monkeypatch.setattr(ingest_api, "delete_document", lambda doc_id: doc_id == "d1")
     assert client.delete("/api/documents/d1").json()["status"] == "deleted"
     assert client.delete("/api/documents/nope").status_code == 404
+
+
+def _parse_sse(text):
+    events = []
+    for block in text.strip().split("\n\n"):
+        lines = dict(line.split(": ", 1) for line in block.splitlines() if ": " in line)
+        events.append((lines["event"], json.loads(lines["data"])))
+    return events
+
+
+def test_chat_stream_sends_steps_tokens_and_done(client, incident, monkeypatch):
+    def fake_stream(incident_id, message):
+        yield "node", "retrieve"
+        yield "token", "**Probable"
+        yield "token", " cause**"
+        yield "node", "finalize"
+        yield "result", fake_result()
+    monkeypatch.setattr(chat_api, "stream_incident_query", fake_stream)
+
+    r = client.post("/api/chat/stream", json={"incident_id": incident["id"], "message": "RDS CPU"},
+                    headers={"X-User": "bob"})
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
+    events = _parse_sse(r.text)
+    kinds = [k for k, _ in events]
+    assert kinds == ["step", "token", "token", "step", "done"]
+    assert events[0][1]["label"] == "Searched the runbooks"
+    assert "".join(d["text"] for k, d in events if k == "token") == "**Probable cause**"
+    assert events[-1][1]["status"] == "ok"
+
+    rows = chat_audit_rows(client, incident["id"])
+    assert len(rows) == 1 and rows[0]["user"] == "bob" and rows[0]["status"] == "ok"
+
+
+def test_chat_stream_upstream_error_is_an_event_and_audited(client, incident, monkeypatch):
+    def failing(incident_id, message):
+        yield "node", "contextualize"
+        raise UpstreamError("Ollama", ConnectionError("refused"))
+    monkeypatch.setattr(chat_api, "stream_incident_query", failing)
+
+    events = _parse_sse(client.post("/api/chat/stream", json={"incident_id": incident["id"],
+                                                              "message": "RDS CPU"}).text)
+    assert events[-1][0] == "error" and events[-1][1]["status"] == 502
+    assert "Ollama" in events[-1][1]["detail"]
+    assert chat_audit_rows(client, incident["id"])[0]["status"] == "error"
+
+
+def test_chat_stream_unknown_incident_is_404(client):
+    assert client.post("/api/chat/stream", json={"incident_id": "INC-nope", "message": "x"}).status_code == 404

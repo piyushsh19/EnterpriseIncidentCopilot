@@ -126,6 +126,20 @@ details summary { cursor: pointer; user-select: none; }
 .ask { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
 .ask textarea { flex: 1; resize: none; }
 
+/* Live (streaming) answer */
+.msg.live { background: #fbfcfe; }
+.live-head { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.live-head .live-time { margin-left: auto; font-weight: 500; color: var(--faint); font-family: var(--mono); font-size: 12px; }
+.steps { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.steps li { font-size: 11px; padding: 1px 7px; border-radius: 10px; background: #eef0f3; color: var(--muted); }
+.steps li::before { content: "✓ "; color: var(--ok); }
+.steps li.step-transform_query, .steps li.step-web_search { background: var(--warn-soft); color: var(--warn); }
+.steps li.step-give_up { background: var(--bad-soft); color: var(--bad); }
+.steps li.step-give_up::before { content: "! "; color: var(--bad); }
+.draft:not(:empty) { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.caret { display: inline-block; width: 7px; height: 14px; background: var(--accent); vertical-align: text-bottom; margin-left: 2px; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
 /* Right side */
 .tabs { display: flex; gap: 4px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
 .tab { border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 6px 10px; color: var(--muted); background: none; font-weight: 600; }

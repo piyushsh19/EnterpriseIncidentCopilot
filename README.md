@@ -193,6 +193,7 @@ Open http://localhost:8000/docs (Swagger) and try each endpoint:
 | GET | `/api/incidents/{id}` | one incident |
 | PATCH | `/api/incidents/{id}` | change `status` (open/investigating/mitigated/resolved) or `severity` |
 | POST | `/api/chat` | `{incident_id, message}` → answer, status, sources, route_trace, grader_scores |
+| POST | `/api/chat/stream` | same body; server-sent events: `step` (a graph step finished), `token` (draft text as it is written), `done` (final answer, same shape as `/api/chat`), `error` |
 | GET | `/api/chat/{incident_id}/history` | conversation from the checkpointer |
 | POST | `/api/ingest` | multipart upload (pdf/md/txt/docx, ≤10 MB), optional `service`, `doc_type` |
 | GET | `/api/documents` | indexed documents |
@@ -233,8 +234,12 @@ Plain HTML, CSS and JavaScript in `app/static/`, served by FastAPI. No build ste
 - **Centre, chat:** answers render as formatted sections (cause, numbered steps, escalation).
   `CONFIRM FIRST` and web-sourced steps are highlighted. Under each answer:
   status (`ok` / `degraded`), source chips (📘 your runbooks, 🌐 web links that open the page)
-  and **How I got this** with the node path and each answer check. A spinner with a timer
+  and **How I got this** with the node path and each answer check. A timer
   shows while the model works. Suggested follow-ups appear under the answer.
+  Answers stream in: each graph step appears as a chip as it finishes, and the draft types
+  out word by word (first words after about 4 s instead of waiting about 8 s for the whole
+  answer). If a draft fails the answer checks, the bubble says so and the stricter rewrite
+  replaces it; the checked final answer always replaces the live draft.
   Change the incident's status or severity from the dropdowns at the top.
 - **Right, Runbooks tab:** drag a file in (or click), optional service and type, upload
   progress bar, and the list of indexed documents.

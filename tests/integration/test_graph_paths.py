@@ -179,3 +179,12 @@ def test_s7b_give_up_quotes_relevant_runbook(fakes, graph):
     assert "give_up" in r["route_trace"]
     assert "RDS high CPU: check Top SQL" in r["generation"]   # verbatim runbook text
     assert "runbook_rds_high_cpu" in r["generation"]
+
+
+def test_stream_yields_each_node_then_the_final_state(fakes, graph):
+    from app.graph.builder import stream_incident_query
+    events = list(stream_incident_query("INC-stream", "RDS CPU at 98%", graph=graph))
+    nodes = [v for k, v in events if k == "node"]
+    assert nodes == ["contextualize", "retrieve", "grade_documents", "generate", "check_answer", "finalize"]
+    kind, state = events[-1]
+    assert kind == "result" and state["route_trace"] == nodes

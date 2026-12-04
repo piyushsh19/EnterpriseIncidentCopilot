@@ -225,6 +225,74 @@ function renderSuggestions(isNew) {
   box.innerHTML = items.map((t) => `<button type="button">${esc(t)}</button>`).join("");
 }
 
+// Read a server-sent-events response body and call onEvent(name, data) for each event.
+async function readSSE(res, onEvent) {
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let cut;
+    while ((cut = buffer.indexOf("\n\n")) >= 0) {
+      const block = buffer.slice(0, cut);
+      buffer = buffer.slice(cut + 2);
+      let event = "message", data = "";
+      for (const line of block.split("\n")) {
+        if (line.startsWith("event: ")) event = line.slice(7);
+        else if (line.startsWith("data: ")) data += line.slice(6);
+      }
+      if (data) onEvent(event, JSON.parse(data));
+    }
+  }
+}
+
+// A live answer bubble: progress steps on top, the draft typing out underneath.
+function liveAnswer() {
+  const div = document.createElement("div");
+  div.className = "msg ai live";
+  div.innerHTML = `
+    <div class="live-head"><span class="spinner"></span><span class="live-label">Starting…</span><b class="live-time">0s</b></div>
+    <ol class="steps"></ol>
+    <div class="md draft"></div>`;
+  $("#messages").appendChild(div);
+  div.scrollIntoView({ block: "end" });
+
+  const started = Date.now();
+  const timer = setInterval(() => { $(".live-time", div).textContent = `${Math.round((Date.now() - started) / 1000)}s`; }, 1000);
+  let draft = "", drafts = 0, needNewDraft = true, frame = 0;
+
+  const paint = () => {
+    frame = 0;
+    $(".draft", div).innerHTML = renderMarkdown(draft) + '<span class="caret"></span>';
+    const box = $("#messages");
+    if (box.scrollHeight - box.scrollTop - box.clientHeight < 120) div.scrollIntoView({ block: "end" });
+  };
+
+  return {
+    step(node, label) {
+      const li = document.createElement("li");
+      li.className = `step-${node}`;
+      li.textContent = label;
+      $(".steps", div).appendChild(li);
+      $(".live-label", div).textContent = label;
+      if (node === "check_answer") needNewDraft = true;
+    },
+    token(text) {
+      if (needNewDraft) {        // first token of a new draft: start fresh
+        drafts += 1;
+        needNewDraft = false;
+        draft = "";
+        $(".live-label", div).textContent = drafts === 1 ? "Writing the answer…" : `Draft ${drafts - 1} didn't pass the checks, writing a stricter one…`;
+      }
+      draft += text;
+      if (!frame) frame = requestAnimationFrame(paint);   // repaint at most once per frame
+    },
+    finish() { clearInterval(timer); if (frame) cancelAnimationFrame(frame); div.remove(); },
+  };
+}
+
 async function ask(message) {
   if (!state.current || state.busy || !message.trim()) return;
   state.busy = true;
@@ -232,25 +300,35 @@ async function ask(message) {
   form.querySelector("button").disabled = true;
   $("#suggestions").innerHTML = "";
   addMessage("human", message.trim());
-
-  const thinking = document.createElement("div");
-  thinking.className = "msg ai thinking";
-  thinking.innerHTML = '<span class="spinner"></span><span>Searching runbooks and checking the answer… <b>0s</b></span>';
-  $("#messages").appendChild(thinking);
-  thinking.scrollIntoView({ block: "end" });
-  const started = Date.now();
-  const timer = setInterval(() => { $("b", thinking).textContent = `${Math.round((Date.now() - started) / 1000)}s`; }, 1000);
+  const live = liveAnswer();
 
   try {
-    const r = await api("/api/chat", { method: "POST", json: { incident_id: state.current.id, message: message.trim() } });
-    thinking.remove();
-    addMessage("ai", r.answer, r);
+    const res = await fetch("/api/chat/stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-User": user() },
+      body: JSON.stringify({ incident_id: state.current.id, message: message.trim() }),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(errorText(res.status, body));
+    }
+    let final = null, failure = null;
+    await readSSE(res, (event, data) => {
+      if (event === "step") live.step(data.node, data.label);
+      else if (event === "token") live.token(data.text);
+      else if (event === "done") final = data;
+      else if (event === "error") failure = data.detail;
+    });
+    if (failure) throw new Error(failure);
+    if (!final) throw new Error("The answer stream ended early");
+    live.finish();
+    addMessage("ai", final.answer, final);   // the checked answer replaces the live draft
     renderSuggestions(false);
-  } catch {
-    thinking.remove();
+  } catch (err) {
+    live.finish();
+    toast(err.message || "Request failed", "error");
     addMessage("ai", "**Request failed**\nThe copilot could not answer. Check the health indicator (top right) and try again.", { status: "error" });
   } finally {
-    clearInterval(timer);
     state.busy = false;
     form.querySelector("button").disabled = false;
     $("#ask textarea").focus();

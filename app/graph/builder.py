@@ -62,11 +62,32 @@ def get_graph():
     return build_workflow().compile(checkpointer=SqliteSaver(conn))
 
 
-def run_incident_query(incident_id: str, message: str) -> dict:
+def _input(message: str) -> dict:
     from langchain_core.messages import HumanMessage
+    return {"question": message, "messages": [HumanMessage(content=message)], "route_trace": []}
 
+
+def run_incident_query(incident_id: str, message: str) -> dict:
     config = {"configurable": {"thread_id": incident_id}}
-    return get_graph().invoke(
-        {"question": message, "messages": [HumanMessage(content=message)], "route_trace": []},
-        config=config,
-    )
+    return get_graph().invoke(_input(message), config=config)
+
+
+def stream_incident_query(incident_id: str, message: str, graph=None):
+    """Run the graph and yield events as it works, for the streaming chat endpoint.
+
+    Yields ("node", name) when a node finishes, ("token", text) for each piece of a draft
+    answer as the model writes it, and finally ("result", final_state).
+    """
+    graph = graph or get_graph()
+    config = {"configurable": {"thread_id": incident_id}}
+    for mode, payload in graph.stream(_input(message), config=config,
+                                      stream_mode=["updates", "messages"]):
+        if mode == "messages":
+            chunk, meta = payload
+            text = getattr(chunk, "content", "")
+            if meta.get("langgraph_node") == "generate" and isinstance(text, str) and text:
+                yield "token", text
+        elif mode == "updates":
+            for node in payload:
+                yield "node", node
+    yield "result", graph.get_state(config).values
