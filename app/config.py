@@ -11,10 +11,15 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     pinecone_api_key: str = ""
     tavily_api_key: str = ""
+    groq_api_key: str = ""
 
-    # Provider: "ollama" (local, free) or "openai"
+    # Provider: "ollama" (local, free), "openai" or "groq" (hosted, for cloud deploys)
     llm_provider: str = "ollama"
     ollama_base_url: str = "http://localhost:11434"
+    llm_base_url: str = ""                 # optional override for any OpenAI-compatible API
+    # Embeddings: "ollama", "openai" or "fastembed" (in-process); empty = follow llm_provider
+    embedding_provider: str = ""
+    fastembed_cache_dir: str = ""
 
     # Models (names depend on the provider)
     llm_model: str = "qwen2.5:7b"          # final answer generation

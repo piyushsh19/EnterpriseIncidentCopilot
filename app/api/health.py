@@ -36,6 +36,8 @@ def health(deep: bool = False) -> dict:
 
     if s.llm_provider == "ollama":
         checks["llm"] = {"ok": _ollama_up(s.ollama_base_url), "provider": "ollama"}
+    elif s.llm_provider == "groq":
+        checks["llm"] = {"ok": bool(s.groq_api_key), "provider": "groq"}
     else:
         checks["llm"] = {"ok": bool(s.openai_api_key), "provider": "openai"}
     checks["pinecone"] = {"ok": bool(s.pinecone_api_key)}

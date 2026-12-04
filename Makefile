@@ -1,4 +1,4 @@
-.PHONY: install check seed ask run test eval e2e docker-up docker-seed docker-restart docker-logs docker-down
+.PHONY: install check seed ask run test eval e2e docker-up docker-seed docker-restart docker-logs docker-down fly-deploy fly-seed fly-admin fly-logs
 
 PYTHON ?= python3.12
 
@@ -40,3 +40,16 @@ docker-logs:
 
 docker-down:
 	docker compose down
+
+# Cloud deploy on Fly.io (see DEPLOY.md)
+fly-deploy:
+	fly deploy
+
+fly-seed:
+	fly ssh console -C "python scripts/seed_ingest.py"
+
+fly-admin:
+	fly ssh console --pty -C "python scripts/create_user.py $(USER_NAME) --admin"
+
+fly-logs:
+	fly logs

@@ -124,7 +124,7 @@ async function loadHealth(deep = false) {
   try {
     const h = await fetch(`/health${deep ? "?deep=true" : ""}`).then((r) => r.json());
     el.classList.add(h.status === "ok" ? "ok" : "degraded");
-    $(".label", el).textContent = `${h.provider === "ollama" ? "Ollama" : "OpenAI"} · ${h.status}`;
+    $(".label", el).textContent = `${({ ollama: "Ollama", openai: "OpenAI", groq: "Groq" })[h.provider] || h.provider} · ${h.status}`;
     el.title = Object.entries(h.checks)
       .map(([k, v]) => `${v.ok ? "✓" : "✗"} ${k}${v.error ? ": " + v.error : ""}${v.vectors !== undefined ? ` (${v.vectors} vectors)` : ""}`)
       .join("\n") + "\n\nClick to run a deep check";

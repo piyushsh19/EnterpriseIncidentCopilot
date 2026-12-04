@@ -2,7 +2,9 @@
 from pydantic import BaseModel, Field
 
 from app.graph import prompts
-from app.services.llm import get_grader_llm, llm_service_name
+import re
+
+from app.services.llm import get_grader_llm, llm_service_name, structured_grader
 from app.services.retry import call_upstream
 
 
@@ -11,9 +13,15 @@ class BinaryScore(BaseModel):
 
 
 def _grade(prompt: str) -> bool:
-    llm = get_grader_llm().with_structured_output(BinaryScore)
+    llm = structured_grader(BinaryScore)
     result = call_upstream(llm_service_name(), lambda: llm.invoke(prompt))
-    return result.binary_score.strip().lower() == "yes"
+    if result is not None:
+        return result.binary_score.strip().lower() == "yes"
+    # Some OpenAI-compatible servers skip the forced tool call: ask for a plain yes/no instead.
+    reply = call_upstream(llm_service_name(), lambda: get_grader_llm().invoke(
+        prompt + "\n\nAnswer with exactly one word: yes or no.")).content
+    match = re.search(r"\b(yes|no)\b", reply.lower())
+    return bool(match) and match.group(1) == "yes"
 
 
 def grade_relevance(question: str, document: str) -> bool:

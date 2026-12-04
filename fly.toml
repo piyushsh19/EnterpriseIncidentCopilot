@@ -1,0 +1,43 @@
+# Fly.io deploy (see DEPLOY.md). Change `app` to a unique name before `fly launch`.
+app = "incident-copilot"
+primary_region = "iad"           # near Pinecone us-east-1
+
+[build]
+  dockerfile = "Dockerfile"
+  [build.args]
+    PRELOAD_FASTEMBED = "true"
+
+[env]
+  LLM_PROVIDER = "groq"
+  LLM_MODEL = "llama-3.3-70b-versatile"
+  GRADER_MODEL = "llama-3.1-8b-instant"
+  EMBEDDING_PROVIDER = "fastembed"
+  EMBEDDING_MODEL = "nomic-embed-text"
+  EMBEDDING_DIM = "768"
+  PINECONE_INDEX = "incident-kb-prod"   # its own index, so cloud deletes never touch your local one
+  AUTH_ENABLED = "true"
+  COOKIE_SECURE = "true"
+  LOG_LEVEL = "INFO"
+  # Secrets (set with `fly secrets set`, never here): GROQ_API_KEY, PINECONE_API_KEY, TAVILY_API_KEY
+
+[[mounts]]
+  source = "copilot_data"
+  destination = "/app/data/sqlite"  # incidents, users, audit log, chat memory
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "stop"       # sleeps when idle, so you pay only while it's used
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    grace_period = "30s"
+    interval = "30s"
+    timeout = "5s"
+    method = "GET"
+    path = "/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "2gb"                    # the in-process embedding model needs about 1 GB

@@ -349,6 +349,13 @@ password from the top bar, which signs out their other sessions.
 Set `AUTH_ENABLED=false` to switch login off for local hacking; then the `X-User` header
 (or `anonymous`) is recorded as the user. Set `COOKIE_SECURE=true` once you serve over HTTPS.
 
+## Public deployment
+
+[DEPLOY.md](DEPLOY.md) puts the app on Fly.io with HTTPS and login. In the cloud there is
+no Ollama, so answers and graders run on Groq's hosted open models (free tier) and the
+embedding model runs inside the app (`EMBEDDING_PROVIDER=fastembed`, same vectors as
+Ollama's `nomic-embed-text`). Config lives in `fly.toml`.
+
 ## CI
 
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request: the offline
@@ -373,6 +380,8 @@ stay local because they need Ollama and your Pinecone and Tavily keys.
 | `WEB_RESULTS` | `3` | Tavily results |
 | `CHECKPOINT_DB` / `APP_DB` | `data/sqlite/...` | SQLite paths |
 | `MAX_UPLOAD_MB` | `10` | upload limit |
+| `GROQ_API_KEY` / `LLM_BASE_URL` | — | for `LLM_PROVIDER=groq`; base URL overrides any OpenAI-compatible API |
+| `EMBEDDING_PROVIDER` | follows provider | `ollama`, `openai` or `fastembed` (in-process) |
 | `AUTH_ENABLED` | `true` | require sign-in for the API and UI |
 | `SESSION_HOURS` | `12` | how long a sign-in lasts |
 | `COOKIE_SECURE` | `false` | send the cookie over HTTPS only |
@@ -389,6 +398,7 @@ make test        # pytest
 make docker-up   # build + run container
 make docker-seed # load sample runbooks inside the container
 make e2e         # end-to-end tests (set E2E_USERNAME / E2E_PASSWORD when login is on)
+make fly-deploy  # deploy to Fly.io (DEPLOY.md)
 make eval        # quality evaluation on 19 labelled questions
 ```
 
