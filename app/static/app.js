@@ -170,7 +170,8 @@ async function selectIncident(id) {
 
   const history = await api(`/api/chat/${encodeURIComponent(id)}/history`);
   $("#messages").innerHTML = "";
-  history.forEach((m) => addMessage(m.role === "human" ? "human" : "ai", m.content));
+  history.forEach((m) => addMessage(m.role === "human" ? "human" : "ai", m.content,
+    m.audit_id ? { audit_id: m.audit_id } : null, m.rating));
   renderSuggestions(history.length === 0);
   $("#ask textarea").focus();
   if ($("#audit-this").checked) loadAudit();
@@ -186,7 +187,7 @@ async function patchIncident(changes) {
 }
 
 // ---------- chat ----------
-function addMessage(role, text, meta = null) {
+function addMessage(role, text, meta = null, rating = null) {
   const div = document.createElement("div");
   div.className = `msg ${role}`;
   if (role === "human") {
@@ -194,7 +195,8 @@ function addMessage(role, text, meta = null) {
   } else {
     if (meta?.status === "degraded") div.classList.add("degraded");
     div.innerHTML = `<div class="md">${renderMarkdown(text)}</div>`;
-    if (meta) div.appendChild(answerFooter(meta));
+    if (meta?.sources || meta?.route_trace) div.appendChild(answerFooter(meta));
+    if (meta?.audit_id) div.appendChild(feedbackBar(meta.audit_id, rating));
   }
   $("#messages").appendChild(div);
   div.scrollIntoView({ block: "end" });
@@ -229,6 +231,61 @@ function answerFooter(r) {
       ${graderTable(r.grader_scores || {})}
     </details>`;
   return foot;
+}
+
+// ---------- answer feedback ----------
+function feedbackBar(auditId, rating) {
+  const bar = document.createElement("div");
+  bar.className = "feedback";
+  bar.innerHTML = `
+    <span class="muted">Was this helpful?</span>
+    <button type="button" class="fb up" data-rating="up" title="Helpful" aria-label="Helpful">👍</button>
+    <button type="button" class="fb down" data-rating="down" title="Not helpful" aria-label="Not helpful">👎</button>
+    <span class="fb-note muted"></span>
+    <form class="fb-comment" hidden>
+      <textarea rows="2" maxlength="1000" placeholder="What was wrong or missing? (optional, helps improve the runbooks and prompts)"></textarea>
+      <div class="row"><button type="submit" class="primary">Send</button><button type="button" class="skip">Skip</button></div>
+    </form>`;
+  const note = $(".fb-note", bar), form = $(".fb-comment", bar);
+  const mark = (r) => bar.querySelectorAll(".fb").forEach((b) => b.classList.toggle("active", b.dataset.rating === r));
+  const send = async (r, comment = null, keepOpen = false) => {
+    await api("/api/feedback", { method: "POST", json: { audit_id: auditId, rating: r, comment } });
+    mark(r);
+    if (!keepOpen) { note.textContent = "Thanks, saved."; form.hidden = true; }
+    if (!$("#tab-feedback").hidden) loadFeedback();
+  };
+  mark(rating);
+  if (rating) note.textContent = "You rated this.";
+  bar.querySelectorAll(".fb").forEach((b) => b.addEventListener("click", async () => {
+    if (b.dataset.rating === "up") return send("up");
+    mark("down"); note.textContent = "Saved. Tell us what was wrong?";
+    form.hidden = false; $("textarea", form).focus();
+    await send("down", null, true);             // record the vote right away
+  }));
+  form.addEventListener("submit", (e) => { e.preventDefault(); send("down", $("textarea", form).value.trim() || null); });
+  $(".skip", form).addEventListener("click", () => { form.hidden = true; note.textContent = "Thanks, saved."; });
+  return bar;
+}
+
+async function loadFeedback() {
+  const filter = $("#feedback-filter").value;
+  const data = await api(`/api/feedback?limit=100${filter ? "&rating=" + filter : ""}`).catch(() => null);
+  if (!data) return;
+  const total = data.up + data.down;
+  $("#feedback-summary").innerHTML = total
+    ? `<strong>${Math.round(data.helpful_rate * 100)}%</strong> helpful <span class="muted">(${data.up} 👍 · ${data.down} 👎)</span>`
+    : '<span class="muted">No ratings yet. Rate answers with 👍 or 👎 under each answer.</span>';
+  $("#feedback-list").innerHTML = data.items.map((f) => `
+    <details class="audit-row fb-row">
+      <summary>
+        <span>${f.rating === "up" ? "👍" : "👎"}</span>
+        <span class="act">${esc(f.question || "")}</span>
+      </summary>
+      <div class="meta">${esc(f.user)} · ${timeAgo(f.ts)} · <a href="#" data-incident="${esc(f.incident_id)}">${esc(f.incident_id)}</a>${f.web_used ? " · web" : ""} · ${esc(f.status)}</div>
+      ${f.comment ? `<div class="q">“${esc(f.comment)}”</div>` : ""}
+      <div class="md small-md">${renderMarkdown(f.answer || "")}</div>
+      <div class="meta">Sources: ${esc(f.sources.map((s) => s.title || s.source).join(", ") || "none")}</div>
+    </details>`).join("") || (total ? '<div class="muted">Nothing matches this filter.</div>' : "");
 }
 
 function traceStep(step) {
@@ -511,12 +568,20 @@ document.querySelectorAll(".tab").forEach((tab) => tab.addEventListener("click",
   $("#tab-runbooks").hidden = tab.dataset.tab !== "runbooks";
   $("#tab-audit").hidden = tab.dataset.tab !== "audit";
   $("#tab-users").hidden = tab.dataset.tab !== "users";
+  $("#tab-feedback").hidden = tab.dataset.tab !== "feedback";
+  if (tab.dataset.tab === "feedback") loadFeedback();
   if (tab.dataset.tab === "audit") loadAudit();
   if (tab.dataset.tab === "users") loadUsers();
 }));
 ["#audit-action", "#audit-status", "#audit-this"].forEach((s) => $(s).addEventListener("change", loadAudit));
 
 $("#health").addEventListener("click", () => loadHealth(true));
+
+$("#feedback-filter").addEventListener("change", loadFeedback);
+$("#feedback-list").addEventListener("click", (e) => {
+  const a = e.target.closest("[data-incident]");
+  if (a) { e.preventDefault(); selectIncident(a.dataset.incident); }
+});
 
 // ---------- users (admins) ----------
 async function loadUsers() {

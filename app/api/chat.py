@@ -51,9 +51,9 @@ def _check_incident(incident_id: str) -> None:
             raise HTTPException(404, f"Unknown incident_id '{incident_id}'")
 
 
-def _audit(body: ChatIn, user: str, result: dict, status: str, error, start: float) -> None:
+def _audit(body: ChatIn, user: str, result: dict, status: str, error, start: float) -> int:
     docs = result.get("documents", [])
-    write_audit(
+    audit_id = write_audit(
         user=user, incident_id=body.incident_id, action="chat", question=body.message,
         rewritten_queries=result.get("rewritten_queries", []),
         doc_ids=[d.metadata.get("doc_id") or d.metadata.get("source") for d in docs],
@@ -63,10 +63,16 @@ def _audit(body: ChatIn, user: str, result: dict, status: str, error, start: flo
         latency_ms=int((time.perf_counter() - start) * 1000),
         status=status, error=error or result.get("web_error"),
     )
+    if result.get("generation"):
+        with get_conn() as conn:
+            conn.execute("INSERT INTO answers (audit_id, answer, sources) VALUES (?, ?, ?)",
+                         (audit_id, result["generation"], json.dumps([_source(d) for d in docs])))
+    return audit_id
 
 
-def _response(result: dict, status: str) -> dict:
+def _response(result: dict, status: str, audit_id: int) -> dict:
     return {
+        "audit_id": audit_id,   # pass to POST /api/feedback
         "answer": result.get("generation"),
         "status": status,
         "sources": [_source(d) for d in result.get("documents", [])],
@@ -80,10 +86,12 @@ def _response(result: dict, status: str) -> dict:
 def chat(body: ChatIn, user: dict = Depends(current_user)) -> dict:
     _check_incident(body.incident_id)
     start = time.perf_counter()
-    result, status, error = {}, "error", None
+    result, status, error, audited = {}, "error", None, False
     try:
         result = run_incident_query(body.incident_id, body.message)
         status = _status(result)
+        audit_id, audited = _audit(body, user["username"], result, status, None, start), True
+        return _response(result, status, audit_id)
     except UpstreamError as exc:
         error = str(exc)
         raise HTTPException(502, f"{exc.service} is unavailable, please retry. ({exc})")
@@ -92,8 +100,8 @@ def chat(body: ChatIn, user: dict = Depends(current_user)) -> dict:
         log.exception("chat failed")
         raise HTTPException(500, "Internal error while answering; see audit log")
     finally:
-        _audit(body, user["username"], result, status, error, start)
-    return _response(result, status)
+        if not audited:
+            _audit(body, user["username"], result, status, error, start)
 
 
 # Human-readable progress for each node, shown in the UI while the graph works.
@@ -130,7 +138,7 @@ def chat_stream(body: ChatIn, user: dict = Depends(current_user)) -> StreamingRe
 
     def events():
         start = time.perf_counter()
-        result, status, error = {}, "error", None
+        result, status, error, audited = {}, "error", None, False
         try:
             for kind, value in stream_incident_query(body.incident_id, body.message):
                 if kind == "token":
@@ -140,7 +148,8 @@ def chat_stream(body: ChatIn, user: dict = Depends(current_user)) -> StreamingRe
                 else:
                     result = value
             status = _status(result)
-            yield _sse("done", _response(result, status))
+            audit_id, audited = _audit(body, user["username"], result, status, None, start), True
+            yield _sse("done", _response(result, status, audit_id))
         except UpstreamError as exc:
             error = str(exc)
             yield _sse("error", {"status": 502, "detail": f"{exc.service} is unavailable, please retry. ({exc})"})
@@ -149,17 +158,30 @@ def chat_stream(body: ChatIn, user: dict = Depends(current_user)) -> StreamingRe
             log.exception("chat stream failed")
             yield _sse("error", {"status": 500, "detail": "Internal error while answering; see audit log"})
         finally:
-            _audit(body, user["username"], result, status, error, start)
+            if not audited:
+                _audit(body, user["username"], result, status, error, start)
 
     return StreamingResponse(events(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @router.get("/chat/{incident_id}/history")
-def history(incident_id: str) -> list:
+def history(incident_id: str, user: dict = Depends(current_user)) -> list:
+    """Messages in order. AI answers carry `audit_id` and your `rating` when they can be
+    matched to their audit rows (answered chats, in order), so feedback works after a reload."""
     with get_conn() as conn:
         if not conn.execute("SELECT 1 FROM incidents WHERE id=?", (incident_id,)).fetchone():
             raise HTTPException(404, f"Unknown incident_id '{incident_id}'")
+        rows = conn.execute(
+            "SELECT a.id, f.rating FROM audit_log a JOIN answers ans ON ans.audit_id = a.id "
+            "LEFT JOIN feedback f ON f.audit_id = a.id AND f.user = ? "
+            "WHERE a.incident_id = ? AND a.action = 'chat' ORDER BY a.id",
+            (user["username"], incident_id)).fetchall()
     snap = get_graph().get_state({"configurable": {"thread_id": incident_id}})
     msgs = (snap.values or {}).get("messages", [])
-    return [{"role": m.type, "content": m.content} for m in msgs]
+    out = [{"role": m.type, "content": m.content} for m in msgs]
+    ai = [m for m in out if m["role"] == "ai"]
+    if len(ai) == len(rows):
+        for m, row in zip(ai, rows):
+            m["audit_id"], m["rating"] = row["id"], row["rating"]
+    return out

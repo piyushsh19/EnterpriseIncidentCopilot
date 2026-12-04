@@ -87,6 +87,7 @@
     <aside class="panel side">
       <div class="tabs" role="tablist">
         <button class="tab active" data-tab="runbooks" role="tab">Runbooks</button>
+        <button class="tab" data-tab="feedback" role="tab">Feedback</button>
         <button class="tab" data-tab="audit" role="tab">Audit log</button>
         <button class="tab" data-tab="users" role="tab" id="users-tab" hidden>Users</button>
       </div>
@@ -112,6 +113,18 @@
         <ul id="doc-list" class="doc-list"></ul>
       </div>
 
+      <div id="tab-feedback" class="tab-body" hidden>
+        <div class="row filters">
+          <div id="feedback-summary" class="fb-summary"></div>
+          <select id="feedback-filter" aria-label="Filter feedback">
+            <option value="down">Not helpful</option>
+            <option value="">All ratings</option>
+            <option value="up">Helpful</option>
+          </select>
+        </div>
+        <div id="feedback-list" class="audit-list"></div>
+      </div>
+
       <div id="tab-audit" class="tab-body" hidden>
         <div class="row filters">
           <select id="audit-action" aria-label="Filter by action">
@@ -125,6 +138,7 @@
             <option value="logout">Sign-out</option>
             <option value="user_create">User created</option>
             <option value="password_change">Password changed</option>
+            <option value="feedback">Feedback</option>
           </select>
           <select id="audit-status" aria-label="Filter by status">
             <option value="">All statuses</option>
@@ -135,6 +149,8 @@
             <option value="rejected">rejected</option>
             <option value="failed">failed</option>
             <option value="locked">locked</option>
+            <option value="up">👍 up</option>
+            <option value="down">👎 down</option>
           </select>
         </div>
         <label class="check"><input type="checkbox" id="audit-this" /> Only this incident</label>

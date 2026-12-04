@@ -192,9 +192,11 @@ Open http://localhost:8000/docs (Swagger) and try each endpoint:
 | GET | `/api/incidents` | list incidents, optional `?status=` |
 | GET | `/api/incidents/{id}` | one incident |
 | PATCH | `/api/incidents/{id}` | change `status` (open/investigating/mitigated/resolved) or `severity` |
-| POST | `/api/chat` | `{incident_id, message}` → answer, status, sources, route_trace, grader_scores |
+| POST | `/api/chat` | `{incident_id, message}` → audit_id, answer, status, sources, route_trace, grader_scores |
 | POST | `/api/chat/stream` | same body; server-sent events: `step` (a graph step finished), `token` (draft text as it is written), `done` (final answer, same shape as `/api/chat`), `error` |
-| GET | `/api/chat/{incident_id}/history` | conversation from the checkpointer |
+| GET | `/api/chat/{incident_id}/history` | conversation from the checkpointer; answers carry `audit_id` and your `rating` |
+| POST | `/api/feedback` | `{audit_id, rating: up/down, comment?}`; a second vote replaces the first |
+| GET | `/api/feedback` | rated answers with question, answer, sources, route; `?rating=down`; helpful rate |
 | POST | `/api/ingest` | multipart upload (pdf/md/txt/docx, ≤10 MB), optional `service`, `doc_type` |
 | GET | `/api/documents` | indexed documents |
 | DELETE | `/api/documents/{doc_id}` | remove a document's vectors and record |
@@ -319,6 +321,24 @@ Baseline (2026-12-03, Ollama `qwen2.5:7b` + `nomic-embed-text`, 10 sample docs):
 Run it after changing a prompt, model or `RETRIEVAL_K` and compare with this table.
 Add a line to `questions.jsonl` for every new runbook you add.
 
+## Answer feedback
+
+Every answer has 👍 / 👎 buttons. A 👎 opens an optional "what was wrong?" box. Votes are
+stored per user (a new vote replaces the old one), written to the audit log (action
+`feedback`, status `up`/`down`), and kept after a page reload. The **Feedback** tab shows
+the helpful rate and every 👎 answer with its question, comment, sources and a link to the
+incident, so you can see which runbooks are missing or which prompts need work.
+
+Close the loop by turning bad answers into evaluation questions:
+
+```bash
+make feedback-eval      # python scripts/feedback_to_eval.py -> data/eval/candidates.jsonl
+```
+
+Each draft line has the question, the earlier questions in the incident and the comment.
+Fill in `expect_docs` (the runbook that should have been used), remove `_review`, and move it
+into `data/eval/questions.jsonl`. `make eval` then keeps checking it stays fixed.
+
 ## Login
 
 Simple local accounts, nothing external to sign up for. Passwords are hashed with scrypt;
@@ -400,6 +420,7 @@ make docker-seed # load sample runbooks inside the container
 make e2e         # end-to-end tests (set E2E_USERNAME / E2E_PASSWORD when login is on)
 make fly-deploy  # deploy to Fly.io (DEPLOY.md)
 make eval        # quality evaluation on 19 labelled questions
+make feedback-eval # turn 👎 answers into draft evaluation questions
 ```
 
 ## Troubleshooting

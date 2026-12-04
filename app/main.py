@@ -6,7 +6,7 @@ from fastapi import Depends, FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.api import audit, auth as auth_api, chat, health, incidents, ingest
+from app.api import audit, auth as auth_api, chat, feedback, health, incidents, ingest
 from app.auth import current_user
 from app.config import get_settings
 from app.db.session import init_db
@@ -32,6 +32,7 @@ app.include_router(incidents.router, prefix="/api", dependencies=protected)
 app.include_router(chat.router, prefix="/api", dependencies=protected)
 app.include_router(ingest.router, prefix="/api", dependencies=protected)
 app.include_router(audit.router, prefix="/api", dependencies=protected)
+app.include_router(feedback.router, prefix="/api", dependencies=protected)
 
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 

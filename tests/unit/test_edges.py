@@ -52,3 +52,14 @@ def test_check_answer_records_scores(monkeypatch):
     assert out["grader_scores"]["grounded"] is True
     assert out["grader_scores"]["useful"] is False
     assert out["route_trace"] == ["check_answer"]
+
+
+def test_finalize_drops_external_label_without_web_sources():
+    from langchain_core.documents import Document
+
+    from app.graph.nodes.generate import finalize
+    text = "1. Check Top SQL. (external, verify before applying)"
+    runbook = Document(page_content="x", metadata={"doc_type": "runbook"})
+    web = Document(page_content="x", metadata={"doc_type": "web"})
+    assert finalize({"generation": text, "documents": [runbook]})["generation"] == "1. Check Top SQL."
+    assert finalize({"generation": text, "documents": [runbook, web]})["generation"] == text

@@ -1,4 +1,4 @@
-.PHONY: install check seed ask run test eval e2e docker-up docker-seed docker-restart docker-logs docker-down fly-deploy fly-seed fly-admin fly-logs
+.PHONY: install check seed ask run test eval e2e docker-up docker-seed docker-restart docker-logs docker-down feedback-eval fly-deploy fly-seed fly-admin fly-logs
 
 PYTHON ?= python3.12
 
@@ -22,6 +22,9 @@ test:
 
 eval:
 	.venv/bin/python scripts/evaluate.py
+
+feedback-eval:
+	.venv/bin/python scripts/feedback_to_eval.py
 
 e2e:
 	E2E_BASE_URL=http://localhost:8000 .venv/bin/pytest tests/e2e -v

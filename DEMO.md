@@ -72,6 +72,12 @@ Open **Audit log**, tick **Only this incident**, click a `chat` row: user, quest
 queries, docs used, route, each answer check and latency. Filter by status `degraded` to show
 every request where the copilot fell back to the safe answer.
 
+## 7. Feedback loop, about 1 minute
+
+Click 👎 under an answer and type what was missing. Open **Feedback**: the helpful rate and
+the answer with your comment. Run `make feedback-eval` to show it becoming a draft
+evaluation question.
+
 ## Talking points
 
 - **Self-correcting:** relevance grading, query rewriting, grounding and usefulness checks,

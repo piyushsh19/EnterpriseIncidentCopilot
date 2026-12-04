@@ -49,4 +49,21 @@ CREATE TABLE IF NOT EXISTS audit_log (
     status            TEXT,            -- ok | degraded | error
     error             TEXT
 );
+
+-- The answer text and sources of each chat (linked to its audit row), so feedback can be reviewed
+CREATE TABLE IF NOT EXISTS answers (
+    audit_id   INTEGER PRIMARY KEY REFERENCES audit_log(id),
+    answer     TEXT,
+    sources    TEXT                   -- JSON list
+);
+
+-- One rating per user per answer; a second vote replaces the first
+CREATE TABLE IF NOT EXISTS feedback (
+    audit_id   INTEGER NOT NULL REFERENCES audit_log(id),
+    user       TEXT NOT NULL,
+    rating     TEXT NOT NULL CHECK (rating IN ('up','down')),
+    comment    TEXT,
+    ts         TEXT NOT NULL,
+    PRIMARY KEY (audit_id, user)
+);
 """

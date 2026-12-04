@@ -193,3 +193,17 @@ details summary { cursor: pointer; user-select: none; }
   .panel { max-height: none; }
   .chat > div { min-height: 70vh; }
 }
+
+/* Answer feedback */
+.feedback { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 12px; }
+.feedback .fb { padding: 2px 8px; font-size: 14px; line-height: 1.4; background: transparent; border: 1px solid var(--line); border-radius: 14px; filter: grayscale(1); opacity: .7; }
+.feedback .fb:hover { opacity: 1; filter: none; }
+.feedback .fb.active { filter: none; opacity: 1; background: var(--accent-soft); border-color: var(--accent); }
+.feedback .fb.down.active { background: var(--bad-soft); border-color: var(--bad); }
+.fb-comment { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; }
+.fb-comment .row { gap: 6px; }
+.fb-summary { flex: 1; font-size: 13px; align-self: center; }
+.fb-row .meta { font-size: 11px; color: var(--muted); margin: 4px 0; }
+.small-md { font-size: 12px; max-height: 240px; overflow: auto; border-left: 3px solid var(--line); padding-left: 8px; }
+.pill.up { background: var(--ok-soft); color: var(--ok); }
+.pill.down { background: var(--bad-soft); color: var(--bad); }

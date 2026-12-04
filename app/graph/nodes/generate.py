@@ -1,4 +1,6 @@
 """Phase 2-3: draft an answer from the (graded) documents."""
+import re
+
 from langchain_core.messages import AIMessage
 
 from app.graph import prompts
@@ -29,9 +31,16 @@ def generate(state: GraphState) -> dict:
     }
 
 
+EXTERNAL_LABEL = re.compile(r"\s*\(external, verify before applying\)", re.IGNORECASE)
+
+
 def finalize(state: GraphState) -> dict:
-    """Write the final answer into chat memory."""
-    return {"messages": [AIMessage(content=state.get("generation", ""))],
+    """Write the final answer into chat memory. The model sometimes labels runbook steps as
+    external; with no web results in the sources that label is wrong, so it is removed."""
+    answer = state.get("generation", "")
+    if not any(d.metadata.get("doc_type") == "web" for d in state.get("documents", [])):
+        answer = EXTERNAL_LABEL.sub("", answer)
+    return {"generation": answer, "messages": [AIMessage(content=answer)],
             "route_trace": state.get("route_trace", []) + ["finalize"]}
 
 
