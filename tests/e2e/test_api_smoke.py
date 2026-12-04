@@ -5,6 +5,8 @@ These call the real models, Pinecone and Tavily, so they are skipped unless you 
     docker compose up -d
     docker compose exec copilot python scripts/seed_ingest.py
     E2E_BASE_URL=http://localhost:8000 pytest tests/e2e -v      # or: make e2e
+
+With login switched on (the default), also set E2E_USERNAME and E2E_PASSWORD for an existing user.
 """
 import os
 import uuid
@@ -15,13 +17,24 @@ import pytest
 BASE = os.environ.get("E2E_BASE_URL")
 pytestmark = pytest.mark.skipif(not BASE, reason="set E2E_BASE_URL to run end-to-end tests")
 
-USER = {"X-User": "e2e-test"}
-
-
 @pytest.fixture(scope="module")
 def client():
-    with httpx.Client(base_url=BASE, timeout=300, headers=USER) as c:
+    with httpx.Client(base_url=BASE, timeout=300, headers={"X-User": "e2e-test"}) as c:
+        if c.get("/api/auth/me").status_code == 401:
+            user, password = os.environ.get("E2E_USERNAME"), os.environ.get("E2E_PASSWORD")
+            if not (user and password):
+                pytest.fail("login is on: set E2E_USERNAME and E2E_PASSWORD")
+            r = c.post("/api/auth/login", json={"username": user, "password": password})
+            assert r.status_code == 200, r.text
         yield c
+
+
+def test_api_needs_login_when_auth_is_on():
+    me = httpx.get(f"{BASE}/api/auth/me")
+    if me.status_code == 200:
+        pytest.skip("AUTH_ENABLED=false on this server")
+    assert me.status_code == 401
+    assert httpx.get(f"{BASE}/api/incidents").status_code == 401
 
 
 @pytest.fixture(scope="module")

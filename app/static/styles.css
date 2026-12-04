@@ -42,8 +42,19 @@ code { font-family: var(--mono); font-size: 12.5px; background: #f1f3f6; padding
 .brand h1 { font-size: 16px; font-weight: 600; letter-spacing: .2px; }
 .logo { color: #7ea2ff; }
 .topbar-right { display: flex; align-items: center; gap: 14px; }
-.user-field { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #c8cede; }
-.user-field input { width: 130px; padding: 5px 8px; background: #2a3245; border-color: #3a4359; color: #fff; }
+.who { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #e6e9f0; }
+.who .role { font-size: 11px; padding: 1px 7px; border-radius: 10px; background: #2a3245; color: #c8cede; }
+.link { background: none; border: 0; color: #9fb7ff; padding: 2px 4px; font-size: 12px; }
+.link:hover { text-decoration: underline; }
+
+/* Login */
+.login-screen { position: fixed; inset: 0; background: var(--bg); display: flex; align-items: center; justify-content: center; z-index: 20; }
+.login-card { width: 360px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 28px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 10px 40px rgba(20,30,60,.08); }
+.login-card .brand { margin-bottom: 4px; }
+.login-card .brand h1 { font-size: 17px; }
+.login-card .muted { margin: 0; }
+.login-card .small { font-size: 11px; line-height: 1.6; margin-top: 6px; }
+.login-error { margin: 0; color: var(--bad); background: var(--bad-soft); padding: 6px 10px; border-radius: 6px; font-size: 13px; }
 .health { display: flex; align-items: center; gap: 7px; background: #2a3245; border-color: #3a4359; color: #fff; font-size: 12px; padding: 5px 10px; }
 .health .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
 .health.ok .dot { background: #3ccf7a; }

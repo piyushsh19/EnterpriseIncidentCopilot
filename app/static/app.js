@@ -9,12 +9,36 @@ function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-function user() {
-  return ($("#user-name").value || "").trim() || "anonymous";
+// ---------- login ----------
+function showLogin(message = "") {
+  state.me = null;
+  $("#login").hidden = false;
+  $("#who").hidden = true;
+  const err = $("#login-error");
+  err.textContent = message; err.hidden = !message;
+  $("#login-form").username.focus();
+}
+
+async function startApp(me) {
+  state.me = me;
+  $("#login").hidden = true;
+  $("#who").hidden = !me.auth_enabled;
+  $("#who-name").textContent = me.username;
+  $("#who-role").textContent = me.role;
+  $("#users-tab").hidden = !(me.auth_enabled && me.role === "admin");
+  loadIncidents(); loadDocs(); loadAudit();
+}
+
+async function boot() {
+  loadHealth();
+  const res = await fetch("/api/auth/me").catch(() => null);
+  if (res && res.ok) startApp(await res.json());
+  else if (res && res.status === 401) showLogin();
+  else toast("Can't reach the server. Is it running?", "error");
 }
 
 async function api(path, opts = {}) {
-  const headers = { "X-User": user(), ...(opts.headers || {}) };
+  const headers = { ...(opts.headers || {}) };
   if (opts.json !== undefined) {
     headers["Content-Type"] = "application/json";
     opts.body = JSON.stringify(opts.json);
@@ -25,6 +49,10 @@ async function api(path, opts = {}) {
   } catch {
     toast("Can't reach the server. Is it running?", "error");
     throw new Error("network");
+  }
+  if (res.status === 401 && !path.startsWith("/api/auth/login")) {
+    showLogin("Your session ended. Please sign in again.");
+    throw new Error("401");
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
@@ -305,9 +333,10 @@ async function ask(message) {
   try {
     const res = await fetch("/api/chat/stream", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-User": user() },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ incident_id: state.current.id, message: message.trim() }),
     });
+    if (res.status === 401) { live.finish(); showLogin("Your session ended. Please sign in again."); return; }
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
       throw new Error(errorText(res.status, body));
@@ -363,7 +392,6 @@ function upload(form) {
   // XHR (not fetch) so we can show upload progress.
   const xhr = new XMLHttpRequest();
   xhr.open("POST", "/api/ingest");
-  xhr.setRequestHeader("X-User", user());
   xhr.upload.onprogress = (e) => { if (e.lengthComputable) $("div", bar).style.width = `${(e.loaded / e.total) * 90}%`; };
   xhr.onload = () => {
     $("div", bar).style.width = "100%";
@@ -482,18 +510,60 @@ document.querySelectorAll(".tab").forEach((tab) => tab.addEventListener("click",
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t === tab));
   $("#tab-runbooks").hidden = tab.dataset.tab !== "runbooks";
   $("#tab-audit").hidden = tab.dataset.tab !== "audit";
+  $("#tab-users").hidden = tab.dataset.tab !== "users";
   if (tab.dataset.tab === "audit") loadAudit();
+  if (tab.dataset.tab === "users") loadUsers();
 }));
 ["#audit-action", "#audit-status", "#audit-this"].forEach((s) => $(s).addEventListener("change", loadAudit));
 
 $("#health").addEventListener("click", () => loadHealth(true));
 
-const nameInput = $("#user-name");
-nameInput.value = localStorage.getItem("copilot-user") || "";
-nameInput.addEventListener("change", () => localStorage.setItem("copilot-user", nameInput.value.trim()));
+// ---------- users (admins) ----------
+async function loadUsers() {
+  const users = await api("/api/users");
+  $("#user-list").innerHTML = users.map((u) => `
+    <li><div class="name">${esc(u.username)} <span class="pill ${u.role === "admin" ? "mitigated" : ""}">${esc(u.role)}</span></div>
+    <div class="meta">last sign-in: ${u.last_login ? timeAgo(u.last_login) : "never"}</div></li>`).join("");
+}
 
-loadHealth();
-loadIncidents();
-loadDocs();
-loadAudit();
+$("#new-user").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const body = Object.fromEntries(new FormData(e.target));
+  const u = await api("/api/users", { method: "POST", json: body });
+  toast(`Added ${u.role} ${u.username}. Share the temporary password privately.`, "ok");
+  e.target.reset(); loadUsers();
+});
+
+$("#login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const btn = f.querySelector("button"); btn.disabled = true;
+  try {
+    const res = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: f.username.value, password: f.password.value }) });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) { showLogin(errorText(res.status, body)); f.password.value = ""; f.password.focus(); return; }
+    f.reset();
+    startApp(body);
+  } catch {
+    showLogin("Can't reach the server.");
+  } finally { btn.disabled = false; }
+});
+
+$("#logout").addEventListener("click", async () => {
+  await fetch("/api/auth/logout", { method: "POST" });
+  state.current = null;
+  $("#chat-main").hidden = true; $("#chat-empty").hidden = false;
+  showLogin();
+});
+
+$("#change-password").addEventListener("click", async () => {
+  const pw = prompt("New password (10+ characters):");
+  if (!pw) return;
+  if (pw !== prompt("Repeat the new password:")) { toast("Passwords don't match", "error"); return; }
+  await api("/api/auth/password", { method: "POST", json: { password: pw } });
+  toast("Password changed. You were signed out everywhere else.", "ok");
+});
+
+boot();
 setInterval(loadHealth, 30000);

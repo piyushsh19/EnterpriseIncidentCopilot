@@ -13,10 +13,11 @@
       <h1>Incident Response Copilot</h1>
     </div>
     <div class="topbar-right">
-      <label class="user-field">
-        <span>You</span>
-        <input id="user-name" placeholder="your name" maxlength="40" autocomplete="off" />
-      </label>
+      <div class="who" id="who" hidden>
+        <span id="who-name"></span><span id="who-role" class="role"></span>
+        <button id="change-password" type="button" class="link">Password</button>
+        <button id="logout" type="button" class="link">Sign out</button>
+      </div>
       <button id="health" class="health" type="button" title="Service health">
         <span class="dot"></span><span class="label">Checking…</span>
       </button>
@@ -87,6 +88,7 @@
       <div class="tabs" role="tablist">
         <button class="tab active" data-tab="runbooks" role="tab">Runbooks</button>
         <button class="tab" data-tab="audit" role="tab">Audit log</button>
+        <button class="tab" data-tab="users" role="tab" id="users-tab" hidden>Users</button>
       </div>
 
       <div id="tab-runbooks" class="tab-body">
@@ -119,6 +121,10 @@
             <option value="incident_create">Incident created</option>
             <option value="incident_update">Incident updated</option>
             <option value="document_delete">Document deleted</option>
+            <option value="login">Sign-in</option>
+            <option value="logout">Sign-out</option>
+            <option value="user_create">User created</option>
+            <option value="password_change">Password changed</option>
           </select>
           <select id="audit-status" aria-label="Filter by status">
             <option value="">All statuses</option>
@@ -127,13 +133,40 @@
             <option value="error">error</option>
             <option value="duplicate">duplicate</option>
             <option value="rejected">rejected</option>
+            <option value="failed">failed</option>
+            <option value="locked">locked</option>
           </select>
         </div>
         <label class="check"><input type="checkbox" id="audit-this" /> Only this incident</label>
         <div id="audit-list" class="audit-list"></div>
       </div>
+
+      <div id="tab-users" class="tab-body" hidden>
+        <form id="new-user" class="stack">
+          <input name="username" placeholder="Username" required maxlength="40" autocomplete="off" />
+          <input name="password" type="password" placeholder="Temporary password (10+ characters)" required minlength="10" autocomplete="new-password" />
+          <select name="role" aria-label="Role">
+            <option value="responder">Responder</option>
+            <option value="admin">Admin (can manage users)</option>
+          </select>
+          <button class="primary" type="submit">Add user</button>
+        </form>
+        <ul id="user-list" class="doc-list"></ul>
+      </div>
     </aside>
   </main>
+
+  <div id="login" class="login-screen" hidden>
+    <form id="login-form" class="login-card">
+      <div class="brand"><span class="logo" aria-hidden="true">◆</span><h1>Incident Response Copilot</h1></div>
+      <p class="muted">Sign in to investigate incidents.</p>
+      <input name="username" placeholder="Username" autocomplete="username" required maxlength="40" autofocus />
+      <input name="password" type="password" placeholder="Password" autocomplete="current-password" required />
+      <p id="login-error" class="login-error" hidden></p>
+      <button class="primary" type="submit">Sign in</button>
+      <p class="muted small">No account? Ask an admin, or create the first one with<br /><code>python scripts/create_user.py &lt;name&gt; --admin</code></p>
+    </form>
+  </div>
 
   <div id="toasts" class="toasts" aria-live="assertive"></div>
   <script src="/static/app.js"></script>

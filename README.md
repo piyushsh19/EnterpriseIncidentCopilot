@@ -200,7 +200,8 @@ Open http://localhost:8000/docs (Swagger) and try each endpoint:
 | DELETE | `/api/documents/{doc_id}` | remove a document's vectors and record |
 | GET | `/api/audit` | audit rows, filter by `incident_id`, `action`, `status`, `limit` |
 
-Send an `X-User: <name>` header to record who made the request (default `anonymous`).
+Every `/api/*` route except sign-in needs a logged-in session (see [Login](#login)). The
+signed-in username is what the audit log records.
 
 **Audit log.** Every chat call writes exactly one row to `audit_log`, even when it fails:
 user, question, rewritten queries, doc ids used, `web_used`, `route_trace`, grader scores
@@ -227,7 +228,7 @@ make run      # then open http://localhost:8000
 
 Plain HTML, CSS and JavaScript in `app/static/`, served by FastAPI. No build step.
 
-- **Top bar:** your name (sent as `X-User`, saved in the browser, shows up in the audit log)
+- **Top bar:** who is signed in, their role, change password and sign out
   and a health dot. Hover it for each check; click it for a deep check.
 - **Left, incidents:** create an incident (title, service, severity), filter by status.
   Each row shows severity, status and age.
@@ -318,6 +319,36 @@ Baseline (2026-12-03, Ollama `qwen2.5:7b` + `nomic-embed-text`, 10 sample docs):
 Run it after changing a prompt, model or `RETRIEVAL_K` and compare with this table.
 Add a line to `questions.jsonl` for every new runbook you add.
 
+## Login
+
+Simple local accounts, nothing external to sign up for. Passwords are hashed with scrypt;
+the browser gets an HTTP-only session cookie and only a hash of that token is stored in
+SQLite. Five wrong passwords lock the username for 15 minutes. Sign-ins, failures,
+lockouts, sign-outs, new users and password changes all go to the audit log.
+
+Create the first admin (the password is asked for and never echoed):
+
+```bash
+python scripts/create_user.py alice --admin                          # local
+docker compose exec copilot python scripts/create_user.py alice --admin   # Docker
+python scripts/create_user.py --list
+python scripts/create_user.py alice --reset                          # forgot password
+```
+
+Admins see a **Users** tab in the UI to add responders. Anyone can change their own
+password from the top bar, which signs out their other sessions.
+
+| Method | Path | What it does |
+|---|---|---|
+| POST | `/api/auth/login` | `{username, password}`, sets the session cookie |
+| POST | `/api/auth/logout` | ends the session |
+| GET | `/api/auth/me` | who is signed in (401 if nobody) |
+| POST | `/api/auth/password` | change your own password |
+| GET / POST | `/api/users` | list or add users (admins only) |
+
+Set `AUTH_ENABLED=false` to switch login off for local hacking; then the `X-User` header
+(or `anonymous`) is recorded as the user. Set `COOKIE_SECURE=true` once you serve over HTTPS.
+
 ## CI
 
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request: the offline
@@ -342,6 +373,9 @@ stay local because they need Ollama and your Pinecone and Tavily keys.
 | `WEB_RESULTS` | `3` | Tavily results |
 | `CHECKPOINT_DB` / `APP_DB` | `data/sqlite/...` | SQLite paths |
 | `MAX_UPLOAD_MB` | `10` | upload limit |
+| `AUTH_ENABLED` | `true` | require sign-in for the API and UI |
+| `SESSION_HOURS` | `12` | how long a sign-in lasts |
+| `COOKIE_SECURE` | `false` | send the cookie over HTTPS only |
 
 ## Common commands
 
@@ -354,7 +388,7 @@ make run         # dev server with reload
 make test        # pytest
 make docker-up   # build + run container
 make docker-seed # load sample runbooks inside the container
-make e2e         # end-to-end tests against the container
+make e2e         # end-to-end tests (set E2E_USERNAME / E2E_PASSWORD when login is on)
 make eval        # quality evaluation on 19 labelled questions
 ```
 

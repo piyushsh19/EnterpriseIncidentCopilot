@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     max_upload_mb: int = 10
     allowed_extensions: str = ".pdf,.md,.txt,.docx"
 
+    # Login
+    auth_enabled: bool = True
+    session_hours: int = 12
+    cookie_secure: bool = False   # set true when served over HTTPS
+
     log_level: str = "INFO"
 
 

@@ -3,9 +3,10 @@ import uuid
 from datetime import datetime, timezone
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from app.auth import current_user
 from app.db.session import get_conn
 from app.services.audit import write_audit
 
@@ -35,12 +36,12 @@ def _get(incident_id: str) -> dict:
 
 
 @router.post("/incidents", status_code=201)
-def create_incident(body: IncidentIn, x_user: str = Header(default="anonymous")) -> dict:
+def create_incident(body: IncidentIn, user: dict = Depends(current_user)) -> dict:
     row = {"id": f"INC-{uuid.uuid4().hex[:8]}", **body.model_dump(),
            "status": "open", "created_at": datetime.now(timezone.utc).isoformat()}
     with get_conn() as conn:
         conn.execute("INSERT INTO incidents VALUES (:id,:title,:service,:severity,:status,:created_at)", row)
-    write_audit(user=x_user, incident_id=row["id"], action="incident_create",
+    write_audit(user=user["username"], incident_id=row["id"], action="incident_create",
                 question=row["title"], status="ok")
     return row
 
@@ -61,7 +62,7 @@ def get_incident(incident_id: str) -> dict:
 
 @router.patch("/incidents/{incident_id}")
 def update_incident(incident_id: str, body: IncidentPatch,
-                    x_user: str = Header(default="anonymous")) -> dict:
+                    user: dict = Depends(current_user)) -> dict:
     _get(incident_id)
     changes = body.model_dump(exclude_none=True)
     if not changes:
@@ -69,6 +70,6 @@ def update_incident(incident_id: str, body: IncidentPatch,
     sets = ", ".join(f"{k}=?" for k in changes)
     with get_conn() as conn:
         conn.execute(f"UPDATE incidents SET {sets} WHERE id=?", [*changes.values(), incident_id])
-    write_audit(user=x_user, incident_id=incident_id, action="incident_update",
+    write_audit(user=user["username"], incident_id=incident_id, action="incident_update",
                 question=str(changes), status="ok")
     return _get(incident_id)

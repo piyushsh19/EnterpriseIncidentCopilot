@@ -9,10 +9,11 @@ uses memory (S9), the web fallback (S4) and the safety net (S7), plus ingestion 
 ollama list                                   # qwen2.5:7b and nomic-embed-text present
 docker compose up --build -d                  # or: make docker-up
 docker compose exec copilot python scripts/seed_ingest.py   # first time only (make docker-seed)
-make e2e                                      # 8 end-to-end checks, about 25 s
+docker compose exec copilot python scripts/create_user.py demo --admin   # first time only
+E2E_USERNAME=demo E2E_PASSWORD=... make e2e   # 9 end-to-end checks, about 25 s
 ```
 
-Open http://localhost:8000 and type your name in the top bar. Hover the health dot: every
+Open http://localhost:8000 and sign in. Hover the health dot: every
 check should be ✓ (click it for a deep check that calls Ollama, embeddings and Pinecone).
 
 ## 1. Grounded answer from a runbook (S1), about 1 minute

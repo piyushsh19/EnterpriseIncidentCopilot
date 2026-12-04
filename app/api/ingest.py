@@ -3,9 +3,10 @@ import tempfile
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 from app.config import get_settings
+from app.auth import current_user
 from app.db.session import get_conn
 from app.ingestion.pipeline import delete_document, ingest_file
 from app.services.audit import write_audit
@@ -17,7 +18,7 @@ router = APIRouter(tags=["ingestion"])
 @router.post("/ingest")
 async def ingest(file: UploadFile = File(...), service: Optional[str] = Form(None),
                  doc_type: Optional[str] = Form(None),
-                 x_user: str = Header(default="anonymous")) -> dict:
+                 user: dict = Depends(current_user)) -> dict:
     s = get_settings()
     ext = Path(file.filename or "").suffix.lower()
     if doc_type and doc_type not in ("runbook", "sop", "postmortem"):
@@ -36,14 +37,14 @@ async def ingest(file: UploadFile = File(...), service: Optional[str] = Form(Non
         try:
             result = ingest_file(path, service=service, doc_type=doc_type)
         except ValueError as exc:  # empty / scanned / unreadable file
-            write_audit(user=x_user, action="ingest", question=file.filename,
+            write_audit(user=user["username"], action="ingest", question=file.filename,
                         status="rejected", error=str(exc))
             raise HTTPException(400, str(exc))
         except Exception as exc:  # embeddings or Pinecone down
-            write_audit(user=x_user, action="ingest", question=file.filename,
+            write_audit(user=user["username"], action="ingest", question=file.filename,
                         status="error", error=str(exc))
             raise HTTPException(502, f"Could not index the file: {exc}")
-    write_audit(user=x_user, action="ingest", question=file.filename, status=result["status"],
+    write_audit(user=user["username"], action="ingest", question=file.filename, status=result["status"],
                 doc_ids=[result["doc_id"]])
     return result
 
@@ -55,12 +56,12 @@ def documents() -> list:
 
 
 @router.delete("/documents/{doc_id}")
-def remove_document(doc_id: str, x_user: str = Header(default="anonymous")) -> dict:
+def remove_document(doc_id: str, user: dict = Depends(current_user)) -> dict:
     try:
         found = delete_document(doc_id)
     except Exception as exc:
         raise HTTPException(502, f"Could not delete vectors: {exc}")
     if not found:
         raise HTTPException(404, f"Unknown doc_id '{doc_id}'")
-    write_audit(user=x_user, action="document_delete", question=doc_id, status="ok", doc_ids=[doc_id])
+    write_audit(user=user["username"], action="document_delete", question=doc_id, status="ok", doc_ids=[doc_id])
     return {"doc_id": doc_id, "status": "deleted"}

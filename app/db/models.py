@@ -19,6 +19,20 @@ CREATE TABLE IF NOT EXISTS documents (
     ingested_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS users (
+    username      TEXT PRIMARY KEY,
+    password_hash TEXT NOT NULL,       -- scrypt$salt$digest
+    role          TEXT NOT NULL CHECK (role IN ('responder','admin')),
+    created_at    TEXT NOT NULL,
+    last_login    TEXT
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash  TEXT PRIMARY KEY,      -- sha256 of the cookie value
+    username    TEXT NOT NULL REFERENCES users(username),
+    expires_at  TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS audit_log (
     id                INTEGER PRIMARY KEY AUTOINCREMENT,
     ts                TEXT NOT NULL,

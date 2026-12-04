@@ -6,10 +6,11 @@ import json
 import logging
 import time
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
+from app.auth import current_user
 from app.db.session import get_conn
 from app.graph.builder import get_graph, run_incident_query, stream_incident_query
 from app.services.audit import write_audit
@@ -76,7 +77,7 @@ def _response(result: dict, status: str) -> dict:
 
 
 @router.post("/chat")
-def chat(body: ChatIn, x_user: str = Header(default="anonymous")) -> dict:
+def chat(body: ChatIn, user: dict = Depends(current_user)) -> dict:
     _check_incident(body.incident_id)
     start = time.perf_counter()
     result, status, error = {}, "error", None
@@ -91,7 +92,7 @@ def chat(body: ChatIn, x_user: str = Header(default="anonymous")) -> dict:
         log.exception("chat failed")
         raise HTTPException(500, "Internal error while answering; see audit log")
     finally:
-        _audit(body, x_user, result, status, error, start)
+        _audit(body, user["username"], result, status, error, start)
     return _response(result, status)
 
 
@@ -114,7 +115,7 @@ def _sse(event: str, data) -> str:
 
 
 @router.post("/chat/stream")
-def chat_stream(body: ChatIn, x_user: str = Header(default="anonymous")) -> StreamingResponse:
+def chat_stream(body: ChatIn, user: dict = Depends(current_user)) -> StreamingResponse:
     """Same as POST /chat, but streams server-sent events while the graph works:
 
     step   {"node", "label"}   a graph step finished
@@ -148,7 +149,7 @@ def chat_stream(body: ChatIn, x_user: str = Header(default="anonymous")) -> Stre
             log.exception("chat stream failed")
             yield _sse("error", {"status": 500, "detail": "Internal error while answering; see audit log"})
         finally:
-            _audit(body, x_user, result, status, error, start)
+            _audit(body, user["username"], result, status, error, start)
 
     return StreamingResponse(events(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
